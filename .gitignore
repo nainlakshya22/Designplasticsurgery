@@ -1,0 +1,23 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build & cache
+/.next/
+/out/
+
+# Local environment & runtime data
+.env
+.env*.local
+/.data/
+
+# QA / Playwright artifacts
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
