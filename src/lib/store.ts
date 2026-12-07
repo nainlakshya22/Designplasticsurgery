@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { getSupabaseAdmin } from "./supabase";
@@ -86,8 +87,12 @@ interface LocalStoreShape {
   };
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), "dps-clinic-data")
+  : path.join(process.cwd(), ".data");
 const STORE_PATH = path.join(DATA_DIR, "clinic-store.json");
+
+let memoryFallbackStore: LocalStoreShape | null = null;
 
 const DEFAULT_CMS: CmsSettings = {
   heroHeadline: "THE ART OF REFINED BEAUTY.",
@@ -140,7 +145,7 @@ async function readLocalStore(): Promise<LocalStoreShape> {
     const raw = await fs.readFile(STORE_PATH, "utf-8");
     const parsed = JSON.parse(raw) as Partial<LocalStoreShape>;
     const base = defaultStore();
-    return {
+    const resolved: LocalStoreShape = {
       consultations: parsed.consultations ?? base.consultations,
       inquiries: parsed.inquiries ?? base.inquiries,
       audit_logs: parsed.audit_logs ?? base.audit_logs,
@@ -149,16 +154,25 @@ async function readLocalStore(): Promise<LocalStoreShape> {
       cms: { ...base.cms, ...(parsed.cms ?? {}) },
       analytics: parsed.analytics ?? base.analytics,
     };
+    memoryFallbackStore = resolved;
+    return resolved;
   } catch {
+    if (memoryFallbackStore) return memoryFallbackStore;
     const fresh = defaultStore();
+    memoryFallbackStore = fresh;
     await writeLocalStore(fresh);
     return fresh;
   }
 }
 
 async function writeLocalStore(data: LocalStoreShape): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(STORE_PATH, JSON.stringify(data, null, 2), "utf-8");
+  memoryFallbackStore = data;
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(STORE_PATH, JSON.stringify(data, null, 2), "utf-8");
+  } catch {
+    // Read-only serverless filesystem fallback: keep state safely in memoryFallbackStore
+  }
 }
 
 function summarizeIntake(
